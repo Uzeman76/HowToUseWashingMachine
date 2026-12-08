@@ -4,7 +4,7 @@ using System.Text;
 string[] machine = File.ReadAllLines("data/machine.csv", Encoding.UTF8);//on définit les list
 string[] CO_deux = File.ReadAllLines("data/eCO2mix.xls", Encoding.Latin1);
 
-Dictionary<string, double> consoParClasse = new Dictionary<string, double>();//J'ai pas compris cette ligne
+Dictionary<string, double> consoParClasse = new Dictionary<string, double>(); // Associe chaque classe (A-G) à sa conso en kWh
 
 //On définit ensuite comment découper le fichier csv
 for (int i = 1; i < machine.Length; i++)
@@ -26,6 +26,8 @@ int tauxMin = int.MaxValue;
 string heureMin = "";
 int tauxMax = int.MinValue;
 string heureMax = "";
+double[] sommeParHeure = new double[24];
+int[] nbParHeure = new int[24];
 
 for (int i = 1; i < CO_deux.Length; i++)
 {
@@ -38,6 +40,10 @@ for (int i = 1; i < CO_deux.Length; i++)
     string heure = colonnes[3];
     if (int.TryParse(colonnes[17], out int tauxCo2))
     {
+        int h = int.Parse(heure.Split(':')[0]);
+        sommeParHeure[h] += tauxCo2;
+        nbParHeure[h]++;
+
         if (tauxCo2 < tauxMin)
         {
             tauxMin = tauxCo2;
@@ -64,6 +70,41 @@ if (consoParClasse.TryGetValue(classeChoisie, out double consoMachine))
     Console.WriteLine($"Meilleur moment : {heureMin} ({tauxMin} g/kWh) -> {co2Best:F2} g de CO2");
     Console.WriteLine($"Pire moment     : {heureMax} ({tauxMax} g/kWh) -> {co2Pire:F2} g de CO2");
     Console.WriteLine($"Économie réalisée : {ecart:F2} g de CO2 pour un cycle (classe {classeChoisie}, {consoMachine} kWh).");
+
+    double minCo2Heure = double.MaxValue;
+    int meilleureHeure = 0;
+
+    for (int h = 0; h < 24; h++)
+    {
+        if (nbParHeure[h] == 0) continue;
+        double co2 = (sommeParHeure[h] / nbParHeure[h]) * consoMachine;
+        if (co2 < minCo2Heure)
+        {
+            minCo2Heure = co2;
+            meilleureHeure = h;
+        }
+    }
+
+    Console.WriteLine("\n--- Graphique CO2 heure par heure (1 '#' = 2 g) ---");
+    for (int h = 0; h < 24; h++)
+    {
+        if (nbParHeure[h] == 0) continue;
+
+        double co2 = (sommeParHeure[h] / nbParHeure[h]) * consoMachine;
+        int tailleBarre = (int)Math.Round(co2 / 2);
+        string barre = new string('#', tailleBarre);
+
+        if (h == meilleureHeure)
+        {
+            Console.ForegroundColor = ConsoleColor.Green;
+            Console.WriteLine($"{h:00}h | {barre} {co2:F1} g  <-- LE PLUS RENTABLE");
+            Console.ResetColor();
+        }
+        else
+        {
+            Console.WriteLine($"{h:00}h | {barre} {co2:F1} g");
+        }
+    }
 }
 else
 {
